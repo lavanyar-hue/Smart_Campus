@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Smart Campus — Evacuation Route Simulator</title>
+<meta name="description" content="An interactive campus map that finds the safest evacuation route in real time using Dijkstra, BFS, DFS and backtracking." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ===================== HEADER ===================== -->
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">Graph theory · live simulation</p>
+      <h1>Smart Campus <span>Evacuation</span> Simulator</h1>
+      <p class="tagline">Click a building, start a drill, and watch the safest path recompute itself as fire spreads through the corridors.</p>
+    </div>
+    <div id="status-pill" class="status-pill"><span class="dot"></span> Campus clear</div>
+  </header>
+
+  <!-- ===================== LAYOUT ===================== -->
+  <div class="layout">
+
+    <!-- ---------- LEFT: CONTROLS ---------- -->
+    <aside class="panel" id="controls-panel">
+      <h2>Drill setup</h2>
+      <p class="panel-sub">Choose where people start and how they should think.</p>
+
+      <div class="field">
+        <label for="start-select">Evacuate from</label>
+        <select id="start-select"></select>
+      </div>
+
+      <div class="field">
+        <label>Routing algorithm</label>
+        <div class="algo-grid" id="algo-grid">
+          <button class="algo-chip active" data-algo="dijkstra">Dijkstra<small>Shortest distance</small></button>
+          <button class="algo-chip" data-algo="bfs">BFS<small>Fewest junctions</small></button>
+          <button class="algo-chip" data-algo="dfs">DFS<small>Naive dive-in</small></button>
+          <button class="algo-chip" data-algo="backtracking">Backtracking<small>Trial &amp; retreat</small></button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-label">Show graph</div>
+            <div class="toggle-desc">Reveal the hidden node network</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-graph" />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-label">Sound</div>
+            <div class="toggle-desc">Alarm on fire drill</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-sound" />
+            <span class="track"></span>
+          </label>
+        </div>
+      </div>
+
+      <hr class="divider" />
+
+      <div class="field">
+        <button class="btn btn-primary" id="btn-find-path">Find safest route</button>
+      </div>
+      <div class="field">
+        <button class="btn btn-fire" id="btn-fire">🔥 Start fire drill</button>
+      </div>
+      <div class="field btn-row">
+        <button class="btn btn-ghost" id="btn-compare">Compare algorithms</button>
+        <button class="btn btn-ghost" id="btn-reset">Reset</button>
+      </div>
+
+      <hr class="divider" />
+      <p class="panel-sub" style="margin-bottom:8px;">Or just click any building on the map to start an evacuation from there.</p>
+    </aside>
+
+    <!-- ---------- CENTER: MAP STAGE ---------- -->
+    <section class="stage-wrap">
+      <div class="stage-toolbar">
+        <div class="legend">
+          <div class="row"><span class="swatch" style="background:#b5613f"></span> Academic block</div>
+          <div class="row"><span class="swatch" style="background:#9c5240"></span> Landmark building</div>
+          <div class="row"><span class="swatch" style="background:#8ea06f"></span> Garden</div>
+          <div class="row"><span class="swatch" style="background:#6d7f52;border-radius:50%"></span> Assembly point</div>
+        </div>
+        <div class="legend" id="algo-badge">
+          <div class="row"><strong style="color:var(--ink)">Active:</strong>&nbsp;Dijkstra</div>
+        </div>
+      </div>
+
+      <div class="map-container" id="map-container">
+        <div id="map-base"></div>
+        <svg id="graph-overlay" viewBox="0 0 1000 600"></svg>
+        <svg id="fx-overlay" viewBox="0 0 1000 600"></svg>
+        <svg id="hitbox-overlay" viewBox="0 0 1000 600" style="position:absolute;inset:0;width:100%;height:100%;"></svg>
+        <div id="hover-tooltip"></div>
+      </div>
+    </section>
+
+    <!-- ---------- RIGHT: DASHBOARD ---------- -->
+    <aside class="panel" id="dashboard-panel">
+      <h2>Live stats</h2>
+      <p class="panel-sub">Updates as the simulation runs.</p>
+
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-label">Route length</div>
+          <div class="stat-value" id="stat-distance">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Nodes explored</div>
+          <div class="stat-value" id="stat-explored">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Assembly point</div>
+          <div class="stat-value" id="stat-target" style="font-size:13px;">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Blocked corridors</div>
+          <div class="stat-value ember" id="stat-blocked">0</div>
+        </div>
+      </div>
+
+      <hr class="divider" />
+      <h2 style="margin-bottom:8px;">Event log</h2>
+      <div class="log" id="event-log"></div>
+
+      <div id="compare-wrap" style="display:none;">
+        <hr class="divider" />
+        <h2 style="margin-bottom:2px;">Algorithm comparison</h2>
+        <p class="panel-sub">Same start &amp; conditions, four strategies.</p>
+        <table class="compare-table" id="compare-table">
+          <thead><tr><th>Algo</th><th>Distance</th><th>Explored</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </aside>
+
+  </div>
+
+  <footer class="credits">Smart Campus Evacuation Simulator — built with vanilla JS, SVG &amp; a hidden weighted graph.</footer>
+</div>
+
+<script src="data/campusGraph.js"></script>
+<script src="algorithms/heap.js"></script>
+<script src="algorithms/dijkstra.js"></script>
+<script src="algorithms/bfs.js"></script>
+<script src="algorithms/dfs.js"></script>
+<script src="algorithms/backtracking.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
